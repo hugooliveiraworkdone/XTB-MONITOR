@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>XTB Stock Monitor</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg:#0f1117; --surface:#1a1d27; --surface2:#222536; --border:#2e3347;
+  --text:#e2e8f0; --dim:#7c8599;
+  --green:#22c55e; --red:#ef4444; --red-b:#ff6060;
+  --yellow:#eab308; --blue:#60a5fa;
+  --alert-bg:rgba(239,68,68,.10); --alert-bd:rgba(239,68,68,.35);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;font-size:13px;height:100vh;overflow:hidden;display:flex;flex-direction:column}
+
+/* ── HEADER ── */
+.hdr{background:var(--surface);border-bottom:1px solid var(--border);padding:8px 14px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;gap:8px}
+.hdr-l{display:flex;align-items:center;gap:9px}
+.logo{font-size:15px;font-weight:700;color:var(--blue);letter-spacing:.3px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--dim);flex-shrink:0}
+.dot.on{background:var(--green);box-shadow:0 0 6px var(--green)}
+.dot.spin{background:var(--yellow);animation:blink 1s infinite}
+.dot.err{background:var(--red)}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+.stxt{color:var(--dim);font-size:11px;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mkt{padding:2px 9px;border-radius:20px;font-size:11px;font-weight:600;flex-shrink:0}
+.mkt.open{background:rgba(34,197,94,.12);color:var(--green);border:1px solid rgba(34,197,94,.3)}
+.mkt.closed{background:rgba(124,133,153,.12);color:var(--dim);border:1px solid rgba(124,133,153,.2)}
+.mkt.pre{background:rgba(234,179,8,.12);color:var(--yellow);border:1px solid rgba(234,179,8,.3)}
+.hdr-r{display:flex;align-items:center;gap:7px;flex-shrink:0}
+.ts{color:var(--dim);font-size:11px;white-space:nowrap}
+.btn{padding:4px 11px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text);cursor:pointer;font-size:12px;transition:all .15s;white-space:nowrap}
+.btn:hover{background:var(--border)}
+.btn.go{background:#2563eb;border-color:#2563eb;color:#fff}
+.btn.go:hover{background:#1d4ed8}
+.btn.stop{background:#dc2626;border-color:#dc2626;color:#fff}
+.btn.stop:hover{background:#b91c1c}
+
+/* ── POLL PROGRESS BAR ── */
+.poll-bar{height:3px;background:var(--surface2);flex-shrink:0;position:relative;overflow:hidden}
+.poll-fill{height:100%;background:var(--blue);transition:width .4s linear;width:0%}
+.poll-fill.alert-color{background:var(--red)}
+
+/* ── STATS ── */
+.stats{background:var(--surface);border-bottom:1px solid var(--border);padding:6px 14px;display:flex;gap:20px;flex-shrink:0;flex-wrap:wrap;align-items:center}
+.stat{display:flex;flex-direction:column;gap:1px}
+.sl{color:var(--dim);font-size:9px;text-transform:uppercase;letter-spacing:.6px}
+.sv{font-size:16px;font-weight:700;font-family:monospace}
+.sv.red{color:var(--red-b)}
+.sv.blue{color:var(--blue)}
+.sv.green{color:var(--green)}
+.sv.dim{color:var(--dim);font-size:13px}
+.countdown{background:rgba(96,165,250,.1);border:1px solid rgba(96,165,250,.25);border-radius:6px;padding:3px 10px;font-size:12px;color:var(--blue);font-family:monospace;font-weight:700;flex-shrink:0}
+.poll-status{color:var(--dim);font-size:11px;flex-shrink:0}
+
+/* ── TOOLBAR ── */
+.toolbar{padding:6px 10px;background:var(--surface2);border-bottom:1px solid var(--border);display:flex;gap:8px;align-items:center;flex-shrink:0;flex-wrap:wrap}
+.ti{padding:4px 9px;background:var(--surface);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;font-family:monospace;width:88px;text-transform:uppercase}
+.ti:focus{outline:none;border-color:var(--blue)}
+.fi{flex:1;min-width:120px;padding:4px 9px;background:var(--surface);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px}
+.fi:focus{outline:none;border-color:var(--blue)}
+.sep{color:var(--border)}
+
+/* ── MAIN ── */
+.main{display:flex;flex:1;overflow:hidden}
+.tw{flex:1;overflow:auto}
+table{width:100%;border-collapse:collapse}
+thead{position:sticky;top:0;z-index:5;background:var(--surface2)}
+th{padding:7px 11px;text-align:left;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--dim);border-bottom:1px solid var(--border);cursor:pointer;user-select:none;white-space:nowrap}
+th:hover{color:var(--text)}
+td{padding:6px 11px;border-bottom:1px solid rgba(46,51,71,.5);font-family:monospace;white-space:nowrap}
+tr:hover td{background:rgba(34,37,54,.5)}
+tr.aa td{background:rgba(239,68,68,.07)}
+tr.af td{animation:rflash 2s ease}
+@keyframes rflash{0%{background:rgba(239,68,68,.35)}100%{background:rgba(239,68,68,.07)}}
+.tkr{font-weight:700;color:var(--blue);font-size:13px}
+.nm{color:var(--dim);font-size:11px;max-width:140px;overflow:hidden;text-overflow:ellipsis}
+.px{font-weight:600}
+.c{font-weight:600}
+.c.pos{color:var(--green)} .c.neg{color:var(--red)} .c.danger{color:var(--red-b);font-weight:800} .c.dim{color:var(--dim)}
+.bdg{display:inline-block;padding:2px 7px;border-radius:10px;font-size:10px;font-weight:700;text-transform:uppercase}
+.bdg.ok{background:rgba(34,197,94,.1);color:var(--green);border:1px solid rgba(34,197,94,.25)}
+.bdg.alert{background:rgba(239,68,68,.15);color:var(--red-b);border:1px solid rgba(239,68,68,.4)}
+.bdg.wait{background:rgba(124,133,153,.1);color:var(--dim);border:1px solid rgba(124,133,153,.2)}
+.bdg.cool{background:rgba(234,179,8,.1);color:var(--yellow);border:1px solid rgba(234,179,8,.25)}
+.polling-row td{background:rgba(96,165,250,.06)!important}
+
+/* ── RIGHT PANEL ── */
+.rp{width:290px;border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;flex-shrink:0}
+.ph{padding:7px 10px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--dim);display:flex;justify-content:space-between;align-items:center}
+.af{flex:1;overflow-y:auto;padding:7px}
+.ac{background:var(--alert-bg);border:1px solid var(--alert-bd);border-radius:7px;padding:8px 10px;margin-bottom:6px;animation:si .25s ease}
+@keyframes si{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+.ach{display:flex;justify-content:space-between;margin-bottom:3px}
+.at{font-weight:800;color:var(--red-b);font-size:14px}
+.achg{font-weight:800;color:var(--red-b)}
+.adet{color:var(--dim);font-size:11px;line-height:1.5}
+.aft{display:flex;justify-content:space-between;margin-top:5px}
+.atm{color:var(--dim);font-size:10px}
+.aml{font-size:10px}
+.aml.ok{color:var(--green)} .aml.fail{color:var(--yellow)}
+.lp{height:165px;border-top:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+.lf{flex:1;overflow-y:auto;padding:5px 8px}
+.lr{display:flex;gap:7px;padding:2px 0}
+.lt{color:var(--dim);font-size:10px;font-family:monospace;flex-shrink:0}
+.lm{font-size:11px;font-family:monospace}
+.lm.info{color:var(--dim)} .lm.ok{color:var(--green)} .lm.warn{color:var(--yellow)} .lm.err{color:var(--red)} .lm.alert{color:var(--red-b);font-weight:700}
+
+/* ── MODAL ── */
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;z-index:999}
+.ov.hidden{display:none}
+.modal{background:var(--surface);border:1px solid var(--border);border-radius:12px;width:540px;max-height:92vh;overflow-y:auto;padding:22px 24px}
+.modal h2{font-size:17px;color:var(--blue);margin-bottom:3px}
+.msub{color:var(--dim);font-size:12px;margin-bottom:18px}
+.sec{border:1px solid var(--border);border-radius:8px;padding:13px 14px;margin-bottom:13px}
+.stt{font-size:11px;font-weight:700;color:var(--blue);margin-bottom:11px}
+.fg{margin-bottom:11px}
+.fg label{display:block;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--dim);margin-bottom:4px}
+.fg input,.fg textarea,.fg select{width:100%;padding:7px 9px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;font-family:monospace}
+.fg input:focus,.fg textarea:focus,.fg select:focus{outline:none;border-color:var(--blue)}
+.fg textarea{height:90px;resize:vertical;font-size:11px}
+.fh{font-size:10px;color:var(--dim);margin-top:3px;line-height:1.4}
+.ib{background:rgba(96,165,250,.09);border:1px solid rgba(96,165,250,.25);border-radius:6px;padding:9px 11px;font-size:11px;color:#93c5fd;margin-bottom:11px;line-height:1.6}
+.wb{background:rgba(234,179,8,.09);border:1px solid rgba(234,179,8,.25);border-radius:6px;padding:9px 11px;font-size:11px;color:#fde68a;margin-bottom:11px;line-height:1.6}
+.mf{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.nd{text-align:center;padding:40px 20px;color:var(--dim);font-size:13px}
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+</style>
+</head>
+<body>
+
+<!-- ══ MODAL ══ -->
+<div class="ov" id="ov">
+  <div class="modal">
+    <h2>⚡ XTB Stock Monitor</h2>
+    <p class="msub">Configure os parâmetros. Os dados são obtidos via Finnhub REST API (polling).</p>
+
+    <div class="sec">
+      <div class="stt">📊 Finnhub REST API</div>
+      <div class="ib">
+        Conta gratuita em <strong>finnhub.io</strong> → copiar API Key.<br>
+        O plano free suporta <strong>60 chamadas/minuto</strong>.<br>
+        Com 80 ações: ~1 chamada/1.1s → ciclo completo em ~90s.
+      </div>
+      <div class="fg">
+        <label>Finnhub API Key *</label>
+        <input type="password" id="cfKey" />
+        <div class="fh">finnhub.io → Dashboard → API Key</div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="fg">
+          <label>Intervalo de polling (s)</label>
+          <input type="number" id="cfInterval" value="30" min="10" max="300" />
+          <div class="fh">Tempo entre ciclos completos (mín. 10s)</div>
+        </div>
+        <div class="fg">
+          <label>Delay entre chamadas (ms)</label>
+          <input type="number" id="cfDelay" value="1100" min="200" max="5000" />
+          <div class="fh">1100ms ≈ 54 req/min (safe free tier)</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="stt">📧 Alertas por Email</div>
+      <div class="fg">
+        <label>Método</label>
+        <select id="cfMethod" onchange="toggleEm()">
+          <option value="webhook">🐍 Python local (Gmail SMTP via localhost:3001)</option>
+          <option value="emailjs">🌐 EmailJS (sem backend)</option>
+          <option value="none">👁 Só alertas visuais</option>
+        </select>
+      </div>
+      <div id="whs">
+        <div class="wb">Corra <strong>alert_server.py</strong> em background:<br>
+          <code style="background:rgba(0,0,0,.3);padding:1px 5px;border-radius:3px">python alert_server.py</code>
+        </div>
+        <div class="fg"><label>URL Webhook</label><input type="text" id="cfWh" value="http://localhost:3001/alert" /></div>
+      </div>
+      <div id="ejs" style="display:none">
+        <div class="ib">emailjs.com → Add service Gmail → Template com <code>{{message}}</code></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <div class="fg"><label>Service ID</label><input type="text" id="cfEs" placeholder="service_xxx" /></div>
+          <div class="fg"><label>Template ID</label><input type="text" id="cfEt" placeholder="template_xxx" /></div>
+        </div>
+        <div class="fg"><label>Public Key</label><input type="text" id="cfEk" placeholder="xxxxxxxxxxxx" /></div>
+      </div>
+      <div class="fg"><label>Email destino</label><input type="email" id="cfEmail" value="jotapfgomes@gmail.com" /></div>
+      <div class="fg"><label>Cooldown por ticker (min)</label><input type="number" id="cfCd" value="30" min="1" max="1440" /></div>
+    </div>
+
+    <div class="sec">
+      <div class="stt">⚙️ Monitorização</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="fg"><label>Queda mínima (%)</label><input type="number" id="cfThr" value="5" min="0.1" max="50" step="0.1" /></div>
+        <div class="fg"><label>Janela temporal (min)</label><input type="number" id="cfWin" value="5" min="1" max="60" /></div>
+      </div>
+      <div class="fg">
+        <label>Ações (uma por linha — vazio = 80 padrão)</label>
+        <textarea id="cfStocks" placeholder="AAPL&#10;MSFT&#10;TSLA&#10;..."></textarea>
+      </div>
+    </div>
+
+    <div class="mf">
+      <button class="btn" onclick="closeModal()">Fechar</button>
+      <button class="btn go" onclick="saveConf()">💾 Guardar &amp; Aplicar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ DASHBOARD ══ -->
+<div class="hdr">
+  <div class="hdr-l">
+    <span class="logo">⚡ XTB MONITOR</span>
+    <div class="dot" id="dot"></div>
+    <span class="stxt" id="stxt">A aguardar configuração…</span>
+    <span class="mkt closed" id="mktPill">—</span>
+  </div>
+  <div class="hdr-r">
+    <span class="ts" id="lastTs"></span>
+    <button class="btn" onclick="openModal()">⚙️ Config</button>
+    <button class="btn go" id="togBtn" onclick="toggle()">▶ Iniciar</button>
+  </div>
+</div>
+
+<div class="poll-bar"><div class="poll-fill" id="pollFill"></div></div>
+
+<div class="stats">
+  <div class="stat"><span class="sl">Ações</span><span class="sv" id="sN">0</span></div>
+  <div class="stat"><span class="sl">Com preço</span><span class="sv green" id="sD">0</span></div>
+  <div class="stat"><span class="sl">Quedas ativas</span><span class="sv red" id="sDr">0</span></div>
+  <div class="stat"><span class="sl">Alertas</span><span class="sv red" id="sA">0</span></div>
+  <div class="stat"><span class="sl">Emails</span><span class="sv" id="sE">0</span></div>
+  <div class="stat"><span class="sl">Uptime</span><span class="sv dim" id="sU">—</span></div>
+  <div class="stat"><span class="sl">Ciclo</span><span class="sv dim" id="sCyc">—</span></div>
+  <div class="countdown" id="cdTimer" style="display:none">⏱ —</div>
+  <div class="poll-status" id="pollSt"></div>
+</div>
+
+<div class="toolbar">
+  <span style="color:var(--dim);font-size:11px">ADD:</span>
+  <input class="ti" id="newT" placeholder="TICKER" onkeydown="if(event.key==='Enter')addTkr()" />
+  <button class="btn" onclick="addTkr()" style="font-size:11px;padding:4px 9px">+ Add</button>
+  <span class="sep">|</span>
+  <input class="fi" id="fq" placeholder="🔍  Filtrar ações…" oninput="renderTbl()" />
+  <button class="btn" onclick="srt('c5')" style="font-size:11px;padding:4px 9px">⬇ % 5min</button>
+  <button class="btn" onclick="srt('px')" style="font-size:11px;padding:4px 9px">$ Preço</button>
+  <button class="btn" onclick="forcePoll()" style="font-size:11px;padding:4px 9px;color:var(--blue)">🔄 Poll agora</button>
+</div>
+
+<div class="main">
+  <div class="tw">
+    <table>
+      <thead>
+        <tr>
+          <th onclick="srt('tkr')">Ticker</th>
+          <th onclick="srt('nm')">Empresa</th>
+          <th onclick="srt('px')">Preço atual</th>
+          <th onclick="srt('c5')">Var. 5min ▲▼</th>
+          <th onclick="srt('c1')">Var. 1min</th>
+          <th>Preço base (Nmin atrás)</th>
+          <th>Últ. atualização</th>
+          <th>Estado</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="tb"></tbody>
+    </table>
+  </div>
+
+  <div class="rp">
+    <div class="ph">🚨 Alertas <button class="btn" onclick="clrAlerts()" style="font-size:10px;padding:2px 7px">Limpar</button></div>
+    <div class="af" id="aFeed"><div style="text-align:center;padding:24px;color:var(--dim);font-size:12px">Sem alertas</div></div>
+    <div class="lp">
+      <div class="ph">📋 Logs <button class="btn" onclick="clrLogs()" style="font-size:10px;padding:2px 7px">Limpar</button></div>
+      <div class="lf" id="lFeed"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// DEFAULTS
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const DFLT_STOCKS = [
+  'AAPL','MSFT','GOOGL','AMZN','NVDA','META','TSLA','JPM','V','JNJ',
+  'WMT','PG','MA','HD','BAC','DIS','ADBE','CRM','NFLX','INTC',
+  'PEP','XOM','ABBV','MRK','ABT','NKE','COST','TMO','AVGO','MCD',
+  'TXN','IBM','QCOM','AMD','SBUX','BA','CAT','GS','MS','COIN',
+  'UBER','SHOP','SNAP','PLTR','SQ','RIVN','BABA','SOFI','AFRM','PYPL',
+  'AMGN','LLY','UNH','CVX','PFE','KO','MO','T','VZ','F',
+  'GM','RBLX','ROKU','SPOT','HOOD','NIO','LCID','ARM','SMCI','ASML',
+  'TSM','BIDU','JD','PDD','MPWR','MRVL','ON','ENPH','FSLR','SEDG'
+];
+const NAMES = {
+  AAPL:'Apple',MSFT:'Microsoft',GOOGL:'Alphabet',AMZN:'Amazon',NVDA:'NVIDIA',
+  META:'Meta',TSLA:'Tesla',JPM:'JPMorgan',V:'Visa',JNJ:'Johnson & Johnson',
+  WMT:'Walmart',PG:'Procter & Gamble',MA:'Mastercard',HD:'Home Depot',
+  BAC:'Bank of America',DIS:'Disney',ADBE:'Adobe',CRM:'Salesforce',
+  NFLX:'Netflix',INTC:'Intel',PEP:'PepsiCo',XOM:'ExxonMobil',ABBV:'AbbVie',
+  MRK:'Merck',ABT:'Abbott',NKE:'Nike',COST:'Costco',TMO:'Thermo Fisher',
+  AVGO:'Broadcom',MCD:"McDonald's",TXN:'Texas Instruments',IBM:'IBM',
+  QCOM:'Qualcomm',AMD:'AMD',SBUX:'Starbucks',BA:'Boeing',CAT:'Caterpillar',
+  GS:'Goldman Sachs',MS:'Morgan Stanley',COIN:'Coinbase',UBER:'Uber',
+  SHOP:'Shopify',SNAP:'Snap',PLTR:'Palantir',SQ:'Block',RIVN:'Rivian',
+  BABA:'Alibaba',SOFI:'SoFi',AFRM:'Affirm',PYPL:'PayPal',AMGN:'Amgen',
+  LLY:'Eli Lilly',UNH:'UnitedHealth',CVX:'Chevron',PFE:'Pfizer',
+  KO:'Coca-Cola',MO:'Altria',T:'AT&T',VZ:'Verizon',F:'Ford',GM:'General Motors',
+  RBLX:'Roblox',ROKU:'Roku',SPOT:'Spotify',HOOD:'Robinhood',NIO:'NIO',
+  LCID:'Lucid Motors',ARM:'Arm Holdings',SMCI:'Super Micro',ASML:'ASML',
+  TSM:'TSMC',BIDU:'Baidu',JD:'JD.com',PDD:'PDD Holdings',
+  MPWR:'Monolithic Power',MRVL:'Marvell',ON:'ON Semi',ENPH:'Enphase',
+  FSLR:'First Solar',SEDG:'SolarEdge'
+};
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// STATE
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const DFLT_CFG = {
+  apiKey:'d7uf011r01qnv95nd3u0d7uf011r01qnv95nd3ug',
+  pollInterval:30, reqDelay:1100,
+  emailMethod:'webhook', webhook:'http://localhost:3001/alert',
+  ejsService:'', ejsTemplate:'', ejsKey:'',
+  email:'jotapfgomes@gmail.com', cooldown:30,
+  threshold:5, window:5,
+  stocks:[...DFLT_STOCKS]
+};
+let cfg = {...DFLT_CFG};
+
+// Per-ticker price data: {price, hist:[{p,t}], upd, c5, c1, pBase, polling}
+let D = {};
+// Cooldowns {ticker: timestamp}
+let CD = {};
+// Alert history
+let AH = [];
+let emailsSent = 0;
+
+// Polling state
+let running = false;
+let startTs = null;
+let uptimeTick = null;
+let pollAbort = false;   // flag to stop mid-cycle
+let cycleTimer = null;   // setTimeout for next cycle
+let currentlyPolling = null; // ticker being fetched right now
+let pollProgress = {done:0, total:0};
+let nextPollAt = null;
+let countdownTick = null;
+let lastCycleMs = null;
+
+// Sort
+let sKey='c5', sDir=1;
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// INIT
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function init() {
+  const sc = localStorage.getItem('xtbcfg2');
+  if (sc) { try { cfg = {...DFLT_CFG, ...JSON.parse(sc)}; } catch(e){} }
+  const scd = localStorage.getItem('xtbcd');
+  if (scd) { try { CD = JSON.parse(scd); } catch(e){} }
+  const sah = localStorage.getItem('xtbah');
+  if (sah) { try { AH = JSON.parse(sah); emailsSent = AH.filter(a=>a.emailOk).length; } catch(e){} }
+
+  cfg.stocks.forEach(t => initD(t));
+  mktStatus(); setInterval(mktStatus, 60000);
+  refreshStats(); renderTbl(); renderAlerts();
+  updateStatLabels();
+  if (!cfg.apiKey) openModal();
+  else log('info','Configuração carregada. Clique ▶ Iniciar para começar o polling.');
+}
+
+function initD(t) {
+  if (!D[t]) D[t]={price:null,hist:[],upd:null,c5:null,c1:null,pBase:null,polling:false};
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// CONFIG / MODAL
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function openModal() {
+  document.getElementById('ov').classList.remove('hidden');
+  document.getElementById('cfKey').value = cfg.apiKey||'';
+  document.getElementById('cfInterval').value = cfg.pollInterval||30;
+  document.getElementById('cfDelay').value = cfg.reqDelay||1100;
+  document.getElementById('cfMethod').value = cfg.emailMethod||'webhook';
+  document.getElementById('cfWh').value = cfg.webhook||'http://localhost:3001/alert';
+  document.getElementById('cfEs').value = cfg.ejsService||'';
+  document.getElementById('cfEt').value = cfg.ejsTemplate||'';
+  document.getElementById('cfEk').value = cfg.ejsKey||'';
+  document.getElementById('cfEmail').value = cfg.email||'';
+  document.getElementById('cfCd').value = cfg.cooldown||30;
+  document.getElementById('cfThr').value = cfg.threshold||5;
+  document.getElementById('cfWin').value = cfg.window||5;
+  const custom = cfg.stocks.filter(t=>!DFLT_STOCKS.includes(t));
+  document.getElementById('cfStocks').value = custom.length ? cfg.stocks.join('\n') : '';
+  toggleEm();
+}
+function closeModal() {
+  if (!cfg.apiKey) return;
+  document.getElementById('ov').classList.add('hidden');
+}
+function toggleEm() {
+  const m = document.getElementById('cfMethod').value;
+  document.getElementById('whs').style.display = m==='webhook'?'block':'none';
+  document.getElementById('ejs').style.display = m==='emailjs'?'block':'none';
+}
+function saveConf() {
+  const k = document.getElementById('cfKey').value.trim();
+  if (!k) { alert('Insira a API Key do Finnhub.'); return; }
+  const raw = document.getElementById('cfStocks').value.trim();
+  const stocks = raw ? raw.split('\n').map(s=>s.trim().toUpperCase()).filter(Boolean) : [...DFLT_STOCKS];
+  cfg = {
+    apiKey:k,
+    pollInterval:Math.max(10,parseInt(document.getElementById('cfInterval').value)||30),
+    reqDelay:Math.max(200,parseInt(document.getElementById('cfDelay').value)||1100),
+    emailMethod:document.getElementById('cfMethod').value,
+    webhook:document.getElementById('cfWh').value.trim(),
+    ejsService:document.getElementById('cfEs').value.trim(),
+    ejsTemplate:document.getElementById('cfEt').value.trim(),
+    ejsKey:document.getElementById('cfEk').value.trim(),
+    email:document.getElementById('cfEmail').value.trim(),
+    cooldown:parseInt(document.getElementById('cfCd').value)||30,
+    threshold:parseFloat(document.getElementById('cfThr').value)||5,
+    window:parseInt(document.getElementById('cfWin').value)||5,
+    stocks
+  };
+  localStorage.setItem('xtbcfg2', JSON.stringify(cfg));
+  stocks.forEach(t=>initD(t));
+  log('ok',`Config guardada — ${stocks.length} ações | poll ${cfg.pollInterval}s | delay ${cfg.reqDelay}ms`);
+  document.getElementById('ov').classList.add('hidden');
+  updateStatLabels(); renderTbl(); refreshStats();
+  if (running) { stopPolling(); setTimeout(startPolling,400); }
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// POLLING CONTROL
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function toggle() {
+  running ? stopPolling() : startPolling();
+}
+
+function startPolling() {
+  if (!cfg.apiKey) { openModal(); return; }
+  running = true; pollAbort = false; startTs = Date.now();
+  setBtn(true);
+  startUptime();
+  log('ok',`Polling iniciado — ${cfg.stocks.length} ações | intervalo ${cfg.pollInterval}s | delay ${cfg.reqDelay}ms/req`);
+  refreshStats();
+  runCycle();
+}
+
+function stopPolling() {
+  running = false; pollAbort = true;
+  if (cycleTimer) { clearTimeout(cycleTimer); cycleTimer=null; }
+  if (uptimeTick) { clearInterval(uptimeTick); uptimeTick=null; }
+  if (countdownTick) { clearInterval(countdownTick); countdownTick=null; }
+  setBtn(false);
+  setDot('','Polling parado.');
+  document.getElementById('pollFill').style.width='0%';
+  document.getElementById('cdTimer').style.display='none';
+  document.getElementById('pollSt').textContent='';
+  log('warn','Polling parado pelo utilizador.');
+}
+
+function forcePoll() {
+  if (!running) { log('warn','Inicie o polling primeiro.'); return; }
+  if (cycleTimer) { clearTimeout(cycleTimer); cycleTimer=null; }
+  pollAbort = false;
+  log('info','Poll manual forçado.');
+  runCycle();
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// POLL CYCLE
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+async function runCycle() {
+  if (!running) return;
+  pollAbort = false;
+  const cycleStart = Date.now();
+  const total = cfg.stocks.length;
+  pollProgress = {done:0, total};
+
+  setDot('spin',`A fazer polling de ${total} ações…`);
+  document.getElementById('cdTimer').style.display='none';
+  log('info',`▶ Ciclo iniciado — ${total} ações`);
+
+  for (let i=0; i<cfg.stocks.length; i++) {
+    if (pollAbort || !running) break;
+    const t = cfg.stocks[i];
+    pollProgress.done = i;
+    updatePollUI(i, total, t);
+    await fetchQuote(t);
+    // Throttle delay between requests
+    if (i < cfg.stocks.length-1 && !pollAbort && running) {
+      await sleep(cfg.reqDelay);
+    }
+  }
+
+  if (!running) return;
+
+  const cycleMs = Date.now() - cycleStart;
+  lastCycleMs = cycleMs;
+  const cycleSec = (cycleMs/1000).toFixed(1);
+  pollProgress = {done:total, total};
+  updatePollUI(total, total, null);
+  document.getElementById('sCyc').textContent = cycleSec+'s';
+  log('ok',`✓ Ciclo completo em ${cycleSec}s — próximo em ${cfg.pollInterval}s`);
+  setDot('on',`Ativo — ${total} ações | último ciclo ${cycleSec}s`);
+
+  // Schedule next cycle
+  nextPollAt = Date.now() + cfg.pollInterval*1000;
+  startCountdown();
+  cycleTimer = setTimeout(runCycle, cfg.pollInterval*1000);
+}
+
+async function fetchQuote(ticker) {
+  if (!D[ticker]) initD(ticker);
+  D[ticker].polling = true;
+  try {
+    const url = `https://finnhub.io/api/v1/quote?symbol=${ticker}&token=${cfg.apiKey}`;
+    const r = await fetch(url);
+
+    if (r.status === 429) {
+      log('warn',`Rate limit (429) em ${ticker}. A aguardar 10s…`);
+      await sleep(10000);
+      D[ticker].polling = false;
+      return;
+    }
+    if (r.status === 401 || r.status === 403) {
+      log('err','API Key inválida ou expirada. Verifique a configuração.');
+      stopPolling(); return;
+    }
+    if (!r.ok) {
+      log('warn',`${ticker}: HTTP ${r.status}`);
+      D[ticker].polling = false;
+      return;
+    }
+
+    const data = await r.json();
+    // Finnhub quote: {c: currentPrice, o: open, h: high, l: low, pc: prevClose, t: timestamp}
+    const price = data.c;
+    if (typeof price === 'number' && price > 0) {
+      processPrice(ticker, price);
+    } else {
+      // c=0 means no data (market closed / invalid symbol)
+    }
+  } catch(e) {
+    if (!pollAbort) log('warn',`${ticker}: ${e.message}`);
+  }
+  D[ticker].polling = false;
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// PRICE PROCESSING
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function processPrice(ticker, price) {
+  const now = Date.now();
+  const winMs = cfg.window * 60000;
+  const d = D[ticker];
+
+  // Add to history
+  d.hist.push({p:price, t:now});
+
+  // Trim: keep window + 1 min buffer
+  const cutoff = now - winMs - 60000;
+  d.hist = d.hist.filter(h => h.t > cutoff);
+
+  d.price = price;
+  d.upd   = now;
+
+  // 5-min (configurable window) change
+  const old = d.hist.filter(h => h.t <= now - winMs);
+  if (old.length) {
+    d.pBase = old[old.length-1].p;
+    d.c5    = ((price - d.pBase) / d.pBase) * 100;
+  } else {
+    d.pBase = null;
+    d.c5    = null;
+  }
+
+  // 1-min change
+  const old1 = d.hist.filter(h => h.t <= now - 60000);
+  d.c1 = old1.length ? ((price - old1[old1.length-1].p) / old1[old1.length-1].p)*100 : null;
+
+  // Alert check
+  if (d.c5 !== null && d.c5 <= -cfg.threshold) {
+    maybeAlert(ticker, price, d.c5, d.pBase);
+  }
+
+  // Update last-update timestamp
+  document.getElementById('lastTs').textContent = 'Update: ' + new Date().toLocaleTimeString('pt-PT');
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// ALERTS
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function maybeAlert(ticker, price, chg, pBase) {
+  const now = Date.now();
+  const cdMs = cfg.cooldown * 60000;
+  if (CD[ticker] && now - CD[ticker] < cdMs) return;
+  CD[ticker] = now;
+  localStorage.setItem('xtbcd', JSON.stringify(CD));
+
+  const a = {
+    ticker, company:NAMES[ticker]||ticker,
+    price:price.toFixed(2), pBase:pBase?pBase.toFixed(2):'N/A',
+    chg:chg.toFixed(2),
+    ts:new Date().toLocaleString('pt-PT'),
+    emailOk:false, emailErr:null
+  };
+  AH.unshift(a);
+  if (AH.length>200) AH.pop();
+  localStorage.setItem('xtbah', JSON.stringify(AH));
+
+  log('alert',`🚨 ALERTA: ${ticker} −${Math.abs(chg).toFixed(2)}% em ${cfg.window}min`);
+  renderAlerts(); refreshStats();
+
+  sendEmail(a).then(ok => {
+    a.emailOk = ok;
+    if (ok) emailsSent++;
+    localStorage.setItem('xtbah', JSON.stringify(AH));
+    renderAlerts(); refreshStats();
+  });
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// EMAIL
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+async function sendEmail(a) {
+  if (cfg.emailMethod==='none') return false;
+  const subj = `ALERTA: Queda Superior a ${cfg.threshold}% Detetada`;
+  const body =
+`Foi detetada uma queda superior a ${cfg.threshold}% em ${cfg.window} minutos.
+
+Detalhes:
+- Empresa: ${a.company}
+- Ticker: ${a.ticker}
+- Preço Atual: $${a.price}
+- Preço ${cfg.window}min atrás: $${a.pBase}
+- Variação ${cfg.window} Minutos: ${a.chg}%
+- Hora: ${a.ts}`;
+
+  if (cfg.emailMethod==='webhook') return sendWH(a,subj,body);
+  if (cfg.emailMethod==='emailjs') return sendEJS(a,subj,body);
+  return false;
+}
+
+async function sendWH(a,subj,body) {
+  try {
+    const r = await fetch(cfg.webhook,{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({to:cfg.email,subject:subj,body,
+        ticker:a.ticker,company:a.company,price:a.price,pBase:a.pBase,chg:a.chg,ts:a.ts})
+    });
+    if (r.ok) { log('ok',`📧 Email enviado (${a.ticker}) via Python`); return true; }
+    log('warn',`Webhook ${r.status} — alert_server.py está a correr?`);
+    return false;
+  } catch(e) { log('err',`Webhook inacessível: ${e.message}`); return false; }
+}
+
+async function sendEJS(a,subj,body) {
+  if (!cfg.ejsService||!cfg.ejsTemplate||!cfg.ejsKey) { log('warn','EmailJS não configurado.'); return false; }
+  try {
+    const r = await fetch('https://api.emailjs.com/api/v1.0/email/send',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({service_id:cfg.ejsService,template_id:cfg.ejsTemplate,user_id:cfg.ejsKey,
+        template_params:{to_email:cfg.email,subject:subj,ticker:a.ticker,company:a.company,
+          price:a.price,pBase:a.pBase,chg:a.chg,ts:a.ts,message:body}})
+    });
+    if (r.status===200) { log('ok',`📧 Email enviado (${a.ticker}) via EmailJS`); return true; }
+    log('err','EmailJS: '+(await r.text())); return false;
+  } catch(e) { log('err','EmailJS: '+e.message); return false; }
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// RENDER TABLE
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function renderTbl() {
+  const q = (document.getElementById('fq')?.value||'').toUpperCase();
+  let list = cfg.stocks.filter(t=>!q||t.includes(q)||(NAMES[t]||'').toUpperCase().includes(q));
+  list.sort((a,b)=>{
+    const da=D[a]||{},db=D[b]||{};
+    let va,vb;
+    if (sKey==='tkr'){va=a;vb=b;}
+    else if(sKey==='nm'){va=NAMES[a]||a;vb=NAMES[b]||b;}
+    else if(sKey==='px'){va=da.price??-Infinity;vb=db.price??-Infinity;}
+    else if(sKey==='c5'){va=da.c5??999;vb=db.c5??999;}
+    else if(sKey==='c1'){va=da.c1??999;vb=db.c1??999;}
+    else{va=a;vb=b;}
+    return va<vb?-1*sDir:va>vb?sDir:0;
+  });
+  const tb = document.getElementById('tb');
+  if (!list.length){tb.innerHTML=`<tr><td colspan="9" class="nd">Nenhuma ação encontrada</td></tr>`;return;}
+  tb.innerHTML = list.map(t=>buildRow(t)).join('');
+}
+
+function buildRow(t) {
+  const d=D[t]||{};
+  const nm=NAMES[t]||'—';
+  const now=Date.now(), cdMs=cfg.cooldown*60000;
+  const inCd = CD[t]&&(now-CD[t])<cdMs;
+  const isAlert = d.c5!==null&&d.c5<=-cfg.threshold;
+
+  const px=d.price?'$'+d.price.toFixed(2):'—';
+  const pb=d.pBase?'$'+d.pBase.toFixed(2)+` (${cfg.window}min atrás)`:'—';
+
+  let c5='—',c5c='dim',c1='—',c1c='dim';
+  if(d.c5!==null){c5=(d.c5>=0?'+':'')+d.c5.toFixed(2)+'%';c5c=d.c5<=-cfg.threshold?'danger':d.c5<0?'neg':'pos';}
+  if(d.c1!==null){c1=(d.c1>=0?'+':'')+d.c1.toFixed(2)+'%';c1c=d.c1<0?'neg':'pos';}
+
+  let bdg='<span class="bdg wait">Aguardar</span>';
+  if(isAlert&&inCd) bdg='<span class="bdg cool">Cooldown</span>';
+  else if(isAlert) bdg='<span class="bdg alert">⚠️ Queda</span>';
+  else if(d.price) bdg='<span class="bdg ok">OK</span>';
+
+  const ts=d.upd?new Date(d.upd).toLocaleTimeString('pt-PT'):'—';
+  const rCls = (isAlert?'aa ':'') + (d.polling?'polling-row ':'');
+
+  return `<tr class="${rCls}" id="r-${t}">
+    <td><span class="tkr">${t}</span></td>
+    <td><span class="nm" title="${nm}">${nm}</span></td>
+    <td class="px">${px}</td>
+    <td><span class="c ${c5c}">${c5}</span></td>
+    <td><span class="c ${c1c}">${c1}</span></td>
+    <td style="color:var(--dim)">${pb}</td>
+    <td style="color:var(--dim);font-size:11px">${ts}</td>
+    <td>${bdg}</td>
+    <td><button class="btn" onclick="rmTkr('${t}')" style="font-size:10px;padding:2px 7px">✕</button></td>
+  </tr>`;
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// POLL UI
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function updatePollUI(done, total, currentTicker) {
+  const pct = total>0 ? (done/total)*100 : 0;
+  document.getElementById('pollFill').style.width = pct+'%';
+  if (currentTicker) {
+    document.getElementById('pollSt').textContent = `Polling ${currentTicker} (${done+1}/${total})`;
+  } else {
+    document.getElementById('pollSt').textContent = `Ciclo completo — ${total} ações`;
+  }
+  // Re-render table periodically during poll
+  if (done % 5 === 0) renderTbl();
+  refreshStats();
+}
+
+function startCountdown() {
+  if (countdownTick) clearInterval(countdownTick);
+  const el = document.getElementById('cdTimer');
+  el.style.display = 'inline-block';
+  countdownTick = setInterval(() => {
+    if (!nextPollAt) return;
+    const rem = Math.max(0, Math.ceil((nextPollAt - Date.now())/1000));
+    el.textContent = `⏱ ${rem}s`;
+    if (rem<=0) { clearInterval(countdownTick); el.style.display='none'; }
+  }, 500);
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// ALERTS PANEL
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function renderAlerts() {
+  const f=document.getElementById('aFeed');
+  if(!AH.length){f.innerHTML='<div style="text-align:center;padding:24px;color:var(--dim);font-size:12px">Sem alertas</div>';return;}
+  f.innerHTML=AH.slice(0,60).map(a=>`
+    <div class="ac">
+      <div class="ach"><span class="at">${a.ticker}</span><span class="achg">${a.chg}%</span></div>
+      <div class="adet">${a.company}</div>
+      <div class="adet">$${a.price} ← $${a.pBase}</div>
+      <div class="aft">
+        <span class="atm">${a.ts}</span>
+        <span class="aml ${a.emailOk?'ok':'fail'}">${a.emailOk?'✓ Email enviado':'📧 Sem email'}</span>
+      </div>
+    </div>`).join('');
+}
+function clrAlerts(){AH=[];emailsSent=0;localStorage.removeItem('xtbah');renderAlerts();refreshStats();log('info','Alertas limpos.');}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// STATS
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function refreshStats() {
+  const wd=cfg.stocks.filter(t=>D[t]&&D[t].price).length;
+  const dr=cfg.stocks.filter(t=>D[t]&&D[t].c5!==null&&D[t].c5<=-cfg.threshold).length;
+  document.getElementById('sN').textContent=cfg.stocks.length;
+  document.getElementById('sD').textContent=wd;
+  document.getElementById('sDr').textContent=dr;
+  document.getElementById('sA').textContent=AH.length;
+  document.getElementById('sE').textContent=emailsSent;
+}
+function updateStatLabels() {
+  // Labels are static; nothing to update dynamically
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// LOGS
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function log(type, msg) {
+  const f=document.getElementById('lFeed');
+  const row=document.createElement('div');
+  row.className='lr';
+  row.innerHTML=`<span class="lt">${new Date().toLocaleTimeString('pt-PT')}</span><span class="lm ${type}">${msg}</span>`;
+  f.insertBefore(row,f.firstChild);
+  while(f.children.length>150) f.removeChild(f.lastChild);
+}
+function clrLogs(){document.getElementById('lFeed').innerHTML='';}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// TICKERS
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function addTkr() {
+  const inp=document.getElementById('newT');
+  const t=inp.value.trim().toUpperCase();
+  if(!t) return;
+  if(cfg.stocks.includes(t)){log('warn',`${t} já está na lista.`);inp.value='';return;}
+  cfg.stocks.push(t);initD(t);
+  localStorage.setItem('xtbcfg2',JSON.stringify(cfg));
+  log('info',`${t} adicionado.`);
+  inp.value='';renderTbl();refreshStats();
+}
+function rmTkr(t) {
+  cfg.stocks=cfg.stocks.filter(x=>x!==t);
+  localStorage.setItem('xtbcfg2',JSON.stringify(cfg));
+  log('info',`${t} removido.`);
+  renderTbl();refreshStats();
+}
+function srt(key){sKey===key?sDir*=-1:(sKey=key,sDir=1);renderTbl();}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// UPTIME
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function startUptime() {
+  if(uptimeTick) clearInterval(uptimeTick);
+  uptimeTick=setInterval(()=>{
+    if(!startTs) return;
+    const s=Math.floor((Date.now()-startTs)/1000);
+    const h=Math.floor(s/3600),m=Math.floor((s%3600)/60),ss=s%60;
+    document.getElementById('sU').textContent=`${h}:${String(m).padStart(2,'0')}:${String(ss).padStart(2,'0')}`;
+  },1000);
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// UI HELPERS
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function setBtn(on) {
+  const b=document.getElementById('togBtn');
+  b.textContent=on?'⏹ Parar':'▶ Iniciar';
+  b.className=on?'btn stop':'btn go';
+}
+function setDot(cls,txt){
+  document.getElementById('dot').className='dot '+cls;
+  document.getElementById('stxt').textContent=txt;
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// MARKET STATUS
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function mktStatus(){
+  const now=new Date(), day=now.getUTCDay(), t=now.getUTCHours()*60+now.getUTCMinutes();
+  const p=document.getElementById('mktPill');
+  if(day===0||day===6){p.className='mkt closed';p.textContent='Mercado Fechado';return;}
+  if(t>=870&&t<1260){p.className='mkt open';p.textContent='🟢 Mercado Aberto';}
+  else if(t>=540&&t<870){p.className='mkt pre';p.textContent='🟡 Pré-Mercado';}
+  else{p.className='mkt closed';p.textContent='Mercado Fechado';}
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// UTILS
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// BOOT
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+init();
+</script>
+</body>
+</html>
